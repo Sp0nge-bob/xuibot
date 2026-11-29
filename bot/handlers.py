@@ -2044,14 +2044,15 @@ async def cb_sub_link(cb: CallbackQuery):
         ios_url = get_ios_happ_blocked_url()
         if ios_url:
             clients_desc = (
-                "📱 <b>Happ</b> — классический клиент (Android / ПК / iOS со "
-                f'<a href="{ios_url}">сменой региона App Store</a>)\n'
-                "🛡 <b>INCY</b> — новый клиент (доступен в РФ App Store без смены региона)"
+                "📱 <b>Happ</b> — клиент с проверкой пинга (Android / ПК / iOS со "
+                f'<a href="{ios_url}">сменой региона</a>)\n'
+                "🛡 <b>INCY</b> — лёгкий клиент с простым интерфейсом (Android / ПК / iOS со "
+                f'<a href="{ios_url}">сменой региона</a>)'
             )
         else:
             clients_desc = (
-                "📱 <b>Happ</b> — классический клиент (Android / iOS / Windows / macOS)\n"
-                "🛡 <b>INCY</b> — альтернативный клиент (iOS / macOS / Android / Windows / Linux)"
+                "📱 <b>Happ</b> — клиент с проверкой пинга (Android / iOS / Windows / macOS)\n"
+                "🛡 <b>INCY</b> — лёгкий клиент с простым интерфейсом (Android / iOS / Windows / macOS / Linux)"
             )
         prompt_text = screen(
             f"🔗 <b>QR и инструкция — {disp_name}</b>",

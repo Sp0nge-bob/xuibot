@@ -138,10 +138,9 @@ def test_ioshappblocked_set_shows_notice_and_buttons_with_custom_url(monkeypatch
         limit_ip=3,
     )
 
-    for text in (happ_text, act_text, sub_text, cap_text):
+    for text in (happ_text, act_text, sub_text, cap_text, incy_text):
         assert custom_guide in text
         assert "App Store" in text
-    assert "без смены региона" in incy_text
 
     kb_choice = faq_activation_choice_kb()
     kb_nav = faq_activation_client_nav_kb(client="happ")

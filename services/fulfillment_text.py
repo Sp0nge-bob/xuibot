@@ -70,7 +70,7 @@ def happ_setup_body() -> str:
     if ios_url:
         ios_line = f'   • iOS (недоступен в РФ): <a href="{ios_url}">инструкция по смене региона App Store</a>\n'
     else:
-        ios_line = "   • iOS / macOS — App Store\n"
+        ios_line = '   • iOS: <a href="https://apps.apple.com/app/happ-proxy-utility/id6504287215">App Store</a>\n'
     return "\n".join([
         "Для подключения через <b>Happ</b> выполните шаги ниже.\n"
         "На скриншотах отмечены нужные кнопки 👇",
@@ -79,9 +79,10 @@ def happ_setup_body() -> str:
         "или скопируйте ключ Happ через <b>«🔗 QR и инструкция»</b>",
         "",
         "2️⃣ Установите приложение <b>Happ</b>\n"
-        "   • Android — Google Play\n"
+        '   • Android: <a href="https://github.com/Happ-proxy/happ-android/releases/latest/download/Happ.apk">Скачать APK</a> (или на <a href="https://www.happ.su">happ.su</a>)\n'
         f"{ios_line}"
-        "   • Windows — с официального сайта Happ",
+        '   • Windows: <a href="https://github.com/Happ-proxy/happ-desktop/releases/latest/download/setup-Happ.x64.exe">Установщик Windows (.exe)</a>\n'
+        '   • macOS: <a href="https://github.com/Happ-proxy/happ-desktop/releases/latest/download/Happ.macOS.universal.dmg">Скачать .dmg</a>',
         "",
         "3️⃣ Запустите Happ",
         "",
@@ -100,22 +101,17 @@ def incy_setup_body() -> str:
     """Пошаговая инструкция для клиента INCY."""
     ios_url = get_ios_happ_blocked_url()
     if ios_url:
-        intro = (
-            "<b>INCY</b> — современный клиент для всех платформ. "
-            "Доступен в российском <b>App Store без смены региона Apple ID</b>!\n"
-        )
-        ios_label = "iOS / macOS (App Store РФ)"
+        ios_line = f'   • iOS (недоступен в РФ): <a href="{ios_url}">инструкция по смене региона App Store</a>'
     else:
-        intro = "<b>INCY</b> — современный клиент для всех платформ (iOS, macOS, Android, Windows, Linux).\n"
-        ios_label = "iOS / macOS (App Store)"
+        ios_line = '   • iOS: <a href="https://apps.apple.com/app/incy/id6756943388">App Store</a>'
     return "\n".join([
-        intro,
+        "<b>INCY</b> — современный клиент для всех платформ (iOS, Android, Windows, Mac, Linux).\n",
         "1️⃣ <b>Установите приложение INCY:</b>",
-        f'   • {ios_label}: <a href="https://apps.apple.com/us/app/incy/id6756943388">Скачать в App Store</a>',
-        '   • Android: <a href="https://play.google.com/store/apps/details?id=com.incy.vpn">Google Play</a>',
-        '   • Windows: <a href="https://incy.cc/downloads/incy-windows-x64-installer.exe">Установщик Windows (.exe)</a>',
-        '   • macOS (DMG): <a href="https://incy.cc/downloads/incy-macos-universal.dmg">Скачать .dmg</a>',
-        '   • Linux: <a href="https://incy.cc/downloads/incy-linux-x86_64.AppImage">Скачать .AppImage</a>',
+        f"{ios_line}",
+        '   • Android: <a href="https://play.google.com/store/apps/details?id=llc.itdev.incy">Google Play</a> или <a href="https://github.com/INCY-DEV/incy-platforms/releases/download/latest/Incy.apk">прямой APK</a>',
+        '   • Windows: <a href="https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-setup.exe">Установщик Windows (.exe)</a>',
+        '   • macOS: <a href="https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-macos-arm64.dmg">Скачать .dmg</a>',
+        '   • Linux: <a href="https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.deb">Скачать .deb</a>',
         '   • Все платформы: <a href="https://incy.cc">incy.cc</a>',
         "",
         "2️⃣ <b>Добавьте подписку в 1 клик:</b>",
@@ -133,31 +129,27 @@ def activation_setup_body() -> str:
     """Обзорная инструкция по выбору клиента (Happ или INCY) — для FAQ и кнопки подключения."""
     ios_url = get_ios_happ_blocked_url()
     happ_desc = (
-        "Основной клиент для Android, iOS, Windows и macOS. "
-        "Поддерживает быстрое добавление в 1 клик и наглядную проверку пинга серверов."
+        "Полнофункциональный клиент с наглядной проверкой пинга всех локаций "
+        "и протоколом Happ Crypt5 (Android, Windows, macOS, Linux, iOS)."
+    )
+    incy_desc = (
+        "Быстрый и лёгкий клиент с простым интерфейсом "
+        "и протоколом INCY Crypt1 (Android, Windows, macOS, Linux, iOS)."
     )
     if ios_url:
-        happ_desc += (
-            f'\n🍏 <i>В российском App Store Happ недоступен — '
+        ios_note = (
+            f'\n🍏 <i>На iPhone оба приложения требуют смены региона App Store — '
             f'<a href="{ios_url}">инструкция по смене региона</a>.</i>'
         )
-        incy_title = "🛡 <b>Вариант 2: INCY (без смены региона App Store в РФ)</b>"
-        incy_desc = (
-            "Отличная альтернатива, если вам не подходит Happ или вы используете iPhone "
-            "с российским аккаунтом App Store (устанавливается напрямую без смены региона)."
-        )
-    else:
-        incy_title = "🛡 <b>Вариант 2: INCY</b>"
-        incy_desc = (
-            "Отличная альтернатива для iOS, macOS, Android, Windows и Linux "
-            "с быстрым подключением в 1 клик."
-        )
+        happ_desc += ios_note
+        incy_desc += ios_note
+
     return "\n".join([
         "Выберите удобное приложение для подключения вашей подписки:\n",
-        "📱 <b>Вариант 1: Happ</b>",
+        "📱 <b>Приложение Happ (Crypt5)</b>",
         happ_desc,
         "",
-        incy_title,
+        "🛡 <b>Приложение INCY (Crypt1)</b>",
         incy_desc,
         "",
         "👇 <b>Выберите клиент ниже, чтобы открыть подробную инструкцию:</b>",
