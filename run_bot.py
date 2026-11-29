@@ -1,6 +1,13 @@
+import os
+
+# Ограничиваем арены glibc (предотвращает фрагментацию 8 потоков)
+os.environ.setdefault("MALLOC_ARENA_MAX", "2")
+
 from config.logging_setup import init_logging
+from utils.memory import disable_thp
 
 init_logging("bot")
+disable_thp()
 
 """
 Запуск Telegram-бота (polling) — отдельный процесс от webhook.

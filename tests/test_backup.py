@@ -82,6 +82,7 @@ async def test_create_backup_archive_with_nodes(mock_db_file: Path, monkeypatch:
 
     monkeypatch.setattr("services.backup.get_api_for_node", fake_get_api_for_node)
 
+    # По умолчанию include_git=False — .git исключён из архива
     archive_path = await create_backup_archive()
     assert archive_path.is_file()
 
@@ -89,8 +90,7 @@ async def test_create_backup_archive_with_nodes(mock_db_file: Path, monkeypatch:
         namelist = zf.namelist()
         assert "bot.db" in namelist
         assert ".env" in namelist
-        assert ".git/HEAD" in namelist
-        assert ".git/config" in namelist
+        assert ".git/HEAD" not in namelist
         assert "manifest.json" in namelist
         assert "restore.txt" in namelist
         assert "nodes/node_1_Node-NL.db" in namelist
@@ -99,7 +99,7 @@ async def test_create_backup_archive_with_nodes(mock_db_file: Path, monkeypatch:
 
         manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
         assert manifest.get("env_included") is True
-        assert manifest.get("git_included") is True
+        assert manifest.get("git_included") is False
         assert manifest["stats"] == {"users": 1, "paid_subs": 0, "paid_orders": 0}
         assert manifest["sync_disabled"] is False
         assert manifest["test_mode"] is False
@@ -113,6 +113,15 @@ async def test_create_backup_archive_with_nodes(mock_db_file: Path, monkeypatch:
         assert nodes_backup["total"] == 2
         assert nodes_backup["succeeded"] == 2
         assert nodes_backup["failed"] == 0
+
+    # Явное включение .git (include_git=True)
+    archive_with_git = await create_backup_archive(include_git=True)
+    with zipfile.ZipFile(archive_with_git, "r") as zf:
+        namelist_git = zf.namelist()
+        assert ".git/HEAD" in namelist_git
+        assert ".git/config" in namelist_git
+        manifest_git = json.loads(zf.read("manifest.json").decode("utf-8"))
+        assert manifest_git.get("git_included") is True
 
 
 @pytest.mark.asyncio

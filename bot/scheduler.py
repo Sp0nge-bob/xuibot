@@ -21,6 +21,11 @@ scheduler = AsyncIOScheduler()
 
 
 async def heartbeat_job():
+    try:
+        from utils.memory import trim_memory
+        trim_memory()
+    except Exception:
+        pass
     stats = await db.get_admin_stats()
     logger.info(
         "Пульс: users={} paid_subs={} trial_subs={} paid_orders={}",

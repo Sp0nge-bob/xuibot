@@ -19,7 +19,7 @@ os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
 async def _apply_pragmas(db: aiosqlite.Connection) -> None:
     for statement in ("PRAGMA journal_mode=WAL", "PRAGMA busy_timeout=30000",
                       "PRAGMA foreign_keys=ON", "PRAGMA synchronous=NORMAL",
-                      "PRAGMA temp_store=MEMORY", "PRAGMA cache_size=-32000"):
+                      "PRAGMA temp_store=MEMORY", "PRAGMA cache_size=-6000"):
         async with db.execute(statement) as cursor:
             await cursor.fetchall()
 

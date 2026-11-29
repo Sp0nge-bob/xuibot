@@ -254,7 +254,7 @@ async def start_bot():
             bot,
             allowed_updates=dp.resolve_used_update_types(),
             handle_signals=False,
-            polling_timeout=2,
+            polling_timeout=25,
         )
     except (asyncio.CancelledError, AttributeError) as e:
         if isinstance(e, AttributeError) and "'_abort'" not in str(e):

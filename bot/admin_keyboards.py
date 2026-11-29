@@ -186,10 +186,13 @@ def admin_backup_kb(
     env_disabled: bool = False,
     interval: str = "24h",
     interval_overridden: bool = False,
+    include_git: bool = False,
 ) -> InlineKeyboardMarkup:
     rows = [
         [InlineKeyboardButton(text="📤 Отправить бэкап сейчас", callback_data="adm:backup:now")],
     ]
+    git_label = "📁 .git в архиве: Вкл" if include_git else "📁 .git в архиве: Выкл"
+    rows.append([InlineKeyboardButton(text=git_label, callback_data="adm:backup:git:toggle")])
     if not env_disabled:
         rows.append([InlineKeyboardButton(
             text=f"⏱ Интервал: {interval}",

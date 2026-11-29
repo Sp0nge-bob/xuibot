@@ -180,7 +180,7 @@ def _restore_instructions() -> str:
         "   - Скопируйте файл .env в корень проекта (в нём хранится SECRET_KEY / ENCRYPTION_KEY,\n"
         "     необходимый для расшифровки паролей и токенов нод 3x-ui в bot.db).\n"
         "   - В папке code/ находятся все исходные файлы проекта (и папка .git, если она\n"
-        "     поместилась в лимит Telegram Bot API 50 МБ).\n\n"
+        "     была включена в бэкап).\n\n"
         "2. Восстановление базы данных бота (bot.db):\n"
         "   - Остановите бота (app.py и run_bot.py).\n"
         "   - Замените data/bot.db файлом bot.db из архива.\n"
@@ -273,7 +273,8 @@ def _pack_backup_zip_sync(
     env_exists: bool,
     env_path: Path,
     project_root: Path,
-    git_include_full: bool,
+    include_git: bool = False,
+    git_include_full: bool = False,
     git_dir: Path,
     node_results: list[dict[str, Any]],
     tmp_nodes_dir: Path,
@@ -288,16 +289,17 @@ def _pack_backup_zip_sync(
 
         _write_project_code_to_zip(zf, project_root)
 
-        if git_include_full:
-            _write_git_to_zip(zf, git_dir)
-        elif git_dir.is_dir():
-            logger.info(
-                ".git directory exceeds 30 MB — skipping raw .git/objects to fit Telegram 50 MB limit (working tree backed up in code/)"
-            )
-            for meta_name in ("HEAD", "config", "packed-refs"):
-                meta_file = git_dir / meta_name
-                if meta_file.is_file():
-                    zf.write(meta_file, arcname=f".git/{meta_name}")
+        if include_git:
+            if git_include_full:
+                _write_git_to_zip(zf, git_dir)
+            elif git_dir.is_dir():
+                logger.info(
+                    ".git directory exceeds 30 MB — skipping raw .git/objects to fit Telegram 50 MB limit (working tree backed up in code/)"
+                )
+                for meta_name in ("HEAD", "config", "packed-refs"):
+                    meta_file = git_dir / meta_name
+                    if meta_file.is_file():
+                        zf.write(meta_file, arcname=f".git/{meta_name}")
 
         for r in node_results:
             if r.get("ok") and r.get("file_name"):
@@ -316,11 +318,14 @@ def _pack_backup_zip_sync(
     _prune_local_backups(settings.BACKUP_LOCAL_RETAIN)
 
 
-async def create_backup_archive() -> Path:
-    """Собирает zip: bot.db, .env, code/, .git (если <=35MB), дампы баз нод 3x-ui, manifest.json, restore.txt, логи."""
+async def create_backup_archive(*, include_git: bool | None = None) -> Path:
+    """Собирает zip: bot.db, .env, code/, дампы баз нод 3x-ui, manifest.json, restore.txt, логи (и .git если включён)."""
     src_db = Path(DB_PATH)
     if not src_db.is_file():
         raise FileNotFoundError(f"Database not found: {src_db}")
+
+    if include_git is None:
+        include_git = await bot_settings_db.is_backup_include_git()
 
     _BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
@@ -335,8 +340,11 @@ async def create_backup_archive() -> Path:
     # Если .git на сервере раздулся больше 30 МБ, пропускаем сырой .git/objects,
     # так как весь рабочий код проекта уже упакован в code/.
     git_max_raw = 30 * 1024 * 1024
-    git_size = await asyncio.to_thread(_dir_size_bytes, git_dir, git_max_raw + 1) if git_dir.is_dir() else 0
-    git_include_full = git_dir.is_dir() and git_size <= git_max_raw
+    if include_git and git_dir.is_dir():
+        git_size = await asyncio.to_thread(_dir_size_bytes, git_dir, git_max_raw + 1)
+        git_include_full = git_size <= git_max_raw
+    else:
+        git_include_full = False
 
     try:
         await asyncio.to_thread(_sqlite_backup_file, src_db, tmp_db)
@@ -353,7 +361,7 @@ async def create_backup_archive() -> Path:
             nodes_backup=nodes_summary,
             env_included=env_exists,
             code_included=True,
-            git_included=git_include_full,
+            git_included=git_include_full if include_git else False,
         )
 
         await asyncio.to_thread(
@@ -364,6 +372,7 @@ async def create_backup_archive() -> Path:
             env_exists=env_exists,
             env_path=env_path,
             project_root=_PROJECT_ROOT,
+            include_git=include_git,
             git_include_full=git_include_full,
             git_dir=git_dir,
             node_results=node_results,
@@ -376,7 +385,7 @@ async def create_backup_archive() -> Path:
             nodes_summary["succeeded"],
             nodes_summary["total"],
             env_exists,
-            git_include_full,
+            git_include_full if include_git else False,
         )
         return archive_path
     finally:
@@ -387,16 +396,21 @@ async def create_backup_archive() -> Path:
                 pass
         if tmp_nodes_dir.is_dir():
             shutil.rmtree(tmp_nodes_dir, ignore_errors=True)
+        try:
+            from utils.memory import trim_memory
+            trim_memory()
+        except Exception:
+            pass
 
 
-async def send_backup_to_admins(*, source: str = "manual") -> dict[str, Any]:
+async def send_backup_to_admins(*, source: str = "manual", include_git: bool | None = None) -> dict[str, Any]:
     """Создаёт архив и отправляет всем BOT_ADMINS. Возвращает сводку."""
     admin_ids = list(settings.BOT_ADMINS)
     if not admin_ids:
         logger.warning("Backup skipped ({}) — BOT_ADMINS empty", source)
         return {"ok": False, "reason": "no_admins", "sent": 0}
 
-    archive = await create_backup_archive()
+    archive = await create_backup_archive(include_git=include_git)
     size_kb = archive.stat().st_size / 1024
 
     manifest: dict[str, Any] = {}
@@ -473,3 +487,9 @@ async def run_scheduled_backup() -> None:
             logger.warning("Scheduled backup failed: {}", result)
     except Exception as e:
         logger.exception("Scheduled backup error: {}", e)
+    finally:
+        try:
+            from utils.memory import trim_memory
+            trim_memory()
+        except Exception:
+            pass

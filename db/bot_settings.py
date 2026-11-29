@@ -15,6 +15,7 @@ SETTING_START_GREETING = "start_greeting"
 SETTING_SYNC_DISABLED = "sync_disabled"
 SETTING_BACKUP_DISABLED = "backup_disabled"
 SETTING_BACKUP_INTERVAL = "backup_interval"
+SETTING_BACKUP_INCLUDE_GIT = "backup_include_git"
 SETTING_HAPP_CRYPTO_MODE = "happ_crypto_mode"
 SETTING_TRIAL_LIMIT_IP = "trial_limit_ip"
 SETTING_PAID_LIMIT_IP = "paid_limit_ip"
@@ -214,6 +215,33 @@ async def is_backup_disabled() -> bool:
 
 async def set_backup_disabled(disabled: bool) -> None:
     await set_setting(SETTING_BACKUP_DISABLED, "1" if disabled else "0")
+
+
+async def is_backup_include_git() -> bool:
+    """Включать ли .git в бэкап: из админки (если переопределено) или BACKUP_INCLUDE_GIT из .env."""
+    raw = await get_setting(SETTING_BACKUP_INCLUDE_GIT)
+    if raw is None or not raw.strip():
+        return bool(getattr(settings, "BACKUP_INCLUDE_GIT", False))
+    return raw.strip().lower() in _SYNC_DISABLED_TRUTHY
+
+
+async def set_backup_include_git(enabled: bool) -> None:
+    await set_setting(SETTING_BACKUP_INCLUDE_GIT, "1" if enabled else "0")
+
+
+async def is_backup_include_git_overridden() -> bool:
+    raw = await get_setting(SETTING_BACKUP_INCLUDE_GIT)
+    return raw is not None and bool(raw.strip())
+
+
+async def clear_backup_include_git() -> None:
+    async with get_db() as db:
+        await db.execute(
+            "DELETE FROM bot_settings WHERE key = ?",
+            (SETTING_BACKUP_INCLUDE_GIT,),
+        )
+        await db.commit()
+    invalidate_settings_cache(SETTING_BACKUP_INCLUDE_GIT)
 
 
 _BACKUP_INTERVAL_RE = re.compile(

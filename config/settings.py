@@ -141,6 +141,7 @@ class Settings(BaseSettings):
     BACKUP_ENABLED: bool = True
     BACKUP_INTERVAL: str = "24h"
     BACKUP_LOCAL_RETAIN: int = 5
+    BACKUP_INCLUDE_GIT: bool = False
     # Устарело: раньше час UTC ежедневного бэкапа. Игнорируется — используйте BACKUP_INTERVAL.
     BACKUP_HOUR_UTC: Optional[int] = None
 

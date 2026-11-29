@@ -20,6 +20,7 @@ router = Router()
 async def _backup_context() -> dict:
     interval = await bot_settings_db.get_backup_interval()
     backup_disabled = await bot_settings_db.is_backup_disabled()
+    include_git = await bot_settings_db.is_backup_include_git()
     env_interval = bot_settings_db.parse_backup_interval_input(settings.BACKUP_INTERVAL) or "24h"
     return {
         "interval": interval,
@@ -29,6 +30,7 @@ async def _backup_context() -> dict:
         "backup_enabled": settings.BACKUP_ENABLED and not backup_disabled,
         "env_disabled": not settings.BACKUP_ENABLED,
         "env_interval": env_interval,
+        "include_git": include_git,
     }
 
 
@@ -45,12 +47,14 @@ async def _show_backup_menu(cb: CallbackQuery) -> None:
             admin_disabled=ctx["backup_disabled"],
             interval_overridden=ctx["interval_overridden"],
             env_interval=ctx["env_interval"],
+            include_git=ctx["include_git"],
         ),
         admin_backup_kb(
             backup_enabled=ctx["backup_enabled"],
             env_disabled=ctx["env_disabled"],
             interval=ctx["interval"],
             interval_overridden=ctx["interval_overridden"],
+            include_git=ctx["include_git"],
         ),
     )
 
@@ -61,6 +65,20 @@ async def cb_admin_backup(cb: CallbackQuery, state: FSMContext):
         return
     await state.clear()
     await safe_cb_answer(cb)
+    await _show_backup_menu(cb)
+
+
+@router.callback_query(F.data == "adm:backup:git:toggle")
+async def cb_admin_backup_git_toggle(cb: CallbackQuery):
+    if not is_admin(cb.from_user.id):
+        return
+    current = await bot_settings_db.is_backup_include_git()
+    new_state = not current
+    await bot_settings_db.set_backup_include_git(new_state)
+    await safe_cb_answer(
+        cb,
+        ".git включён в бэкап" if new_state else ".git исключён из бэкапа",
+    )
     await _show_backup_menu(cb)
 
 
@@ -142,6 +160,7 @@ async def msg_admin_backup_interval(message: Message, state: FSMContext):
             env_disabled=ctx["env_disabled"],
             interval=ctx["interval"],
             interval_overridden=ctx["interval_overridden"],
+            include_git=ctx["include_git"],
         ),
     )
 
@@ -165,6 +184,7 @@ async def cb_admin_backup_now(cb: CallbackQuery):
                 env_disabled=ctx["env_disabled"],
                 interval=ctx["interval"],
                 interval_overridden=ctx["interval_overridden"],
+                include_git=ctx["include_git"],
             ),
         )
         return
@@ -192,5 +212,6 @@ async def cb_admin_backup_now(cb: CallbackQuery):
             env_disabled=ctx["env_disabled"],
             interval=ctx["interval"],
             interval_overridden=ctx["interval_overridden"],
+            include_git=ctx["include_git"],
         ),
     )

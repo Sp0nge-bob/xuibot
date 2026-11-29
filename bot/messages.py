@@ -895,6 +895,7 @@ def admin_backup_menu_text(
     admin_disabled: bool = False,
     interval_overridden: bool = False,
     env_interval: str | None = None,
+    include_git: bool = False,
 ) -> str:
     if env_disabled:
         status = "⛔ <b>Отключён в .env</b> (<code>BACKUP_ENABLED=false</code>)"
@@ -919,12 +920,17 @@ def admin_backup_menu_text(
                 f"\n<i>Интервал из .env (<code>BACKUP_INTERVAL={env_interval}</code>).</i>"
             )
 
+    git_label = "Включён" if include_git else "Исключён (по умолчанию)"
+
     return (
         "💾 <b>Бэкап</b>\n"
         "━━━━━━━━━━━━━━━━\n\n"
         f"{status}{interval_note}\n\n"
         "Архив содержит:\n"
         "• <code>bot.db</code> — снимок SQLite\n"
+        "• <code>nodes/*.db</code> — базы нод 3x-ui\n"
+        "• <code>code/</code> + <code>.env</code> — код и окружение\n"
+        f"• <code>.git</code> репозиторий: <b>{git_label}</b>\n"
         "• <code>manifest.json</code> — статистика\n"
         "• <code>restore.txt</code> — как восстановить\n"
         "• последние логи (если есть)\n\n"
