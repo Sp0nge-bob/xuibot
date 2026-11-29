@@ -20,14 +20,22 @@ from datetime import datetime, timedelta
 from typing import Any, Optional, Tuple
 
 import httpx
-from py3xui import AsyncApi, Client
+from py3xui import AsyncApi, Client, Inbound
 from py3xui.api.api_base import ApiFields
+from py3xui.inbound.stream_settings import StreamSettings
 from loguru import logger
 
 # Разрешаем динамические поля (limitHwid, limit_hwid) в модели Client
 Client.model_config["extra"] = "allow"
 try:
     Client.model_rebuild(force=True)
+except Exception:
+    pass
+
+# Совместимость с 3x-ui v3.12.0+: streamSettings может приходить None для инбаундов без стримов (mixed/socks/etc.)
+try:
+    Inbound.model_fields["stream_settings"].annotation = Optional[StreamSettings | str]
+    Inbound.model_rebuild(force=True)
 except Exception:
     pass
 
