@@ -111,6 +111,14 @@ async def ensure_subscription_on_primary(sub: dict[str, Any]) -> str:
 
     info = await _unified_get_client_info(api, email)
     if info is None:
+        if not state["enable"]:
+            logger.info(
+                "Sync primary: {} отсутствует на Primary и уже истёк — пересоздание пропущено",
+                email,
+            )
+            await db.deactivate_subscription(sub["id"])
+            return "skipped"
+
         ghost_nodes = await purge_client_on_secondaries(email)
         if ghost_nodes:
             logger.info(

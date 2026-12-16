@@ -397,8 +397,8 @@ async def create_backup_archive(*, include_git: bool | None = None) -> Path:
         if tmp_nodes_dir.is_dir():
             shutil.rmtree(tmp_nodes_dir, ignore_errors=True)
         try:
-            from utils.memory import trim_memory
-            trim_memory()
+            from utils.memory import trim_memory_async
+            await trim_memory_async()
         except Exception:
             pass
 
@@ -487,9 +487,3 @@ async def run_scheduled_backup() -> None:
             logger.warning("Scheduled backup failed: {}", result)
     except Exception as e:
         logger.exception("Scheduled backup error: {}", e)
-    finally:
-        try:
-            from utils.memory import trim_memory
-            trim_memory()
-        except Exception:
-            pass
