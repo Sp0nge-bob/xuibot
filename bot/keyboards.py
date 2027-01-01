@@ -1,4 +1,9 @@
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+from config.client_downloads import (
+    CLIENT_ORDER,
+    get_client_catalog,
+    get_platform_download,
+)
 from config.payments import PaymentMethod
 from config.plans import Plan
 from config.trial import is_trial_email
@@ -14,6 +19,7 @@ from ui.theme import (
     BTN_FAQ,
     BTN_HELP_HUB,
     BTN_POLICY,
+    BTN_DOWNLOAD_CLIENTS,
     BTN_PRIVACY_POLICY,
     BTN_PROMO,
     BTN_REFERRAL,
@@ -86,7 +92,86 @@ def main_menu_kb(
                 callback_data="link_email_menu",
             ),
         ],
+        [
+            InlineKeyboardButton(text=BTN_DOWNLOAD_CLIENTS, callback_data="dl_clients"),
+        ],
     ]
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def download_client_choice_kb() -> InlineKeyboardMarkup:
+    """Выбор VPN-клиента (Happ / INCY) для скачивания."""
+    client_buttons: list[InlineKeyboardButton] = []
+    for key in CLIENT_ORDER:
+        catalog = get_client_catalog(key)
+        if catalog is not None:
+            client_buttons.append(
+                InlineKeyboardButton(
+                    text=catalog.button_label,
+                    callback_data=f"dl_app:{catalog.key}",
+                )
+            )
+    return InlineKeyboardMarkup(inline_keyboard=[
+        client_buttons,
+        [InlineKeyboardButton(text=BTN_HOME, callback_data="main_menu")],
+    ])
+
+
+def download_platform_choice_kb(client_key: str) -> InlineKeyboardMarkup:
+    """Выбор платформы (2+2+1) для скачивания выбранного приложения."""
+    catalog = get_client_catalog(client_key)
+    rows: list[list[InlineKeyboardButton]] = []
+    if catalog is not None:
+        buf: list[InlineKeyboardButton] = []
+        for plat in catalog.platforms:
+            btn_text = f"{plat.label} {plat.button_suffix}".strip()
+            buf.append(
+                InlineKeyboardButton(
+                    text=btn_text,
+                    callback_data=f"dl_plat:{catalog.key}:{plat.key}",
+                )
+            )
+            if len(buf) == 2:
+                rows.append(buf)
+                buf = []
+        if buf:
+            rows.append(buf)
+    rows.append(nav_row(back_callback="dl_clients"))
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def download_platform_links_kb(
+    client_key: str,
+    platform_key: str,
+    *,
+    ios_guide_url: str = "",
+) -> InlineKeyboardMarkup:
+    """Кнопки с проверенными ссылками скачивания для выбранной пары (клиент, платформа)."""
+    found = get_platform_download(client_key, platform_key)
+    rows: list[list[InlineKeyboardButton]] = []
+    back_cb = "dl_clients"
+    if found is not None:
+        catalog, plat = found
+        back_cb = f"dl_app:{catalog.key}"
+        option_urls: set[str] = set()
+        for opt in plat.options:
+            option_urls.add(opt.url)
+            rows.append([InlineKeyboardButton(text=opt.label, url=opt.url)])
+        if plat.ru_region_guide and ios_guide_url:
+            rows.append([
+                InlineKeyboardButton(
+                    text="🍏 Инструкция: смена региона App Store",
+                    url=ios_guide_url,
+                )
+            ])
+        if catalog.site_url and catalog.site_url not in option_urls:
+            rows.append([
+                InlineKeyboardButton(
+                    text=f"🌐 Официальный сайт ({catalog.site_label})",
+                    url=catalog.site_url,
+                )
+            ])
+    rows.append(nav_row(back_callback=back_cb))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

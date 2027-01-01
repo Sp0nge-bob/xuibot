@@ -4,6 +4,7 @@ from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from loguru import logger
 
+from config.client_downloads import get_client_catalog, get_platform_download
 from config.payments import get_payment_method_by_key
 from db import payment_methods as pay_methods_db
 from config.plans import get_plan
@@ -73,6 +74,9 @@ from .keyboards import (
     link_email_info_kb,
     cancel_email_link_kb,
     unlink_email_confirm_kb,
+    download_client_choice_kb,
+    download_platform_choice_kb,
+    download_platform_links_kb,
 )
 from .messages import (
     EXTEND_BLOCKED_REFUND_PENDING_MSG,
@@ -94,6 +98,9 @@ from .messages import (
     sub_rename_prompt_text,
     extend_sub_picker_text,
     purchase_action_text,
+    download_clients_menu_text,
+    download_platform_menu_text,
+    download_platform_links_text,
 )
 from .states import UserStates
 
@@ -2144,6 +2151,52 @@ async def cb_sub_info(cb: CallbackQuery):
 
     from .tickets import show_subscription_detail
     await show_subscription_detail(cb, cb.from_user.id, sub_id)
+
+
+@router.callback_query(F.data == "dl_clients")
+async def cb_download_clients(cb: CallbackQuery):
+    from services.fulfillment_text import get_ios_happ_blocked_url
+
+    await safe_cb_answer(cb)
+    ios_url = get_ios_happ_blocked_url()
+    await send_or_edit(
+        cb,
+        download_clients_menu_text(ios_guide_url=ios_url),
+        download_client_choice_kb(),
+    )
+
+
+@router.callback_query(F.data.startswith("dl_app:"))
+async def cb_download_app(cb: CallbackQuery):
+    parts = (cb.data or "").split(":", 1)
+    client_key = parts[1] if len(parts) == 2 else ""
+    if get_client_catalog(client_key) is None:
+        await safe_cb_answer(cb, "Приложение не найдено", show_alert=True)
+        return
+    await safe_cb_answer(cb)
+    await send_or_edit(
+        cb,
+        download_platform_menu_text(client_key),
+        download_platform_choice_kb(client_key),
+    )
+
+
+@router.callback_query(F.data.startswith("dl_plat:"))
+async def cb_download_platform(cb: CallbackQuery):
+    parts = (cb.data or "").split(":")
+    if len(parts) != 3 or get_platform_download(parts[1], parts[2]) is None:
+        await safe_cb_answer(cb, "Платформа не найдена", show_alert=True)
+        return
+    from services.fulfillment_text import get_ios_happ_blocked_url
+
+    client_key, platform_key = parts[1], parts[2]
+    await safe_cb_answer(cb)
+    ios_url = get_ios_happ_blocked_url()
+    await send_or_edit(
+        cb,
+        download_platform_links_text(client_key, platform_key, ios_guide_url=ios_url),
+        download_platform_links_kb(client_key, platform_key, ios_guide_url=ios_url),
+    )
 
 
 

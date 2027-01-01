@@ -143,8 +143,10 @@ def test_help_hub_and_main_menu_3x2_layout():
     from ui.theme import format_email_button_label
 
     main_kb = main_menu_kb(user_email="verylongemailaddress12345@gmail.com")
-    assert len(main_kb.inline_keyboard) == 3
-    assert all(len(row) == 2 for row in main_kb.inline_keyboard)
+    assert len(main_kb.inline_keyboard) == 4
+    assert all(len(row) == 2 for row in main_kb.inline_keyboard[:3])
+    assert len(main_kb.inline_keyboard[3]) == 1
+    assert main_kb.inline_keyboard[3][0].callback_data == "dl_clients"
     assert main_kb.inline_keyboard[1][0].callback_data == "help_hub"
 
     hub = help_hub_kb()

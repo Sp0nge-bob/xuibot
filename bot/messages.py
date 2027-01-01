@@ -2409,3 +2409,91 @@ def admin_promo_use_detail_text(use: dict) -> str:
             f"⚡ Подписка активна: {sub_active}",
         ])
     return "\n".join(lines)
+
+
+def download_clients_menu_text(*, ios_guide_url: str = "") -> str:
+    """Экран выбора приложения для скачивания (Happ или INCY)."""
+    from config.client_downloads import CLIENT_ORDER, get_client_catalog
+
+    blocks: list[str] = []
+    for key in CLIENT_ORDER:
+        catalog = get_client_catalog(key)
+        if catalog is not None:
+            blocks.append(f"{catalog.emoji} <b>{catalog.name}</b>\n{catalog.short_desc}")
+
+    ios_note = (
+        "🍏 <i>На iPhone оба приложения сейчас недоступны в российском App Store — "
+        "нужен зарубежный регион Apple ID."
+    )
+    if ios_guide_url:
+        ios_note += f' <a href="{html.escape(ios_guide_url, quote=True)}">Инструкция по смене региона</a>.'
+    ios_note += "</i>"
+    blocks.append(ios_note)
+
+    return screen(
+        "📲 <b>Скачать приложение</b>",
+        "\n\n".join(blocks),
+        hint="Выберите приложение ниже 👇",
+    )
+
+
+def download_platform_menu_text(client_key: str) -> str:
+    """Экран выбора платформы для выбранного приложения."""
+    from config.client_downloads import get_client_catalog
+
+    catalog = get_client_catalog(client_key)
+    if catalog is None:
+        return screen("📲 <b>Скачать приложение</b>", "Приложение не найдено.")
+
+    return screen(
+        f"{catalog.emoji} <b>Скачать {catalog.name}</b>",
+        catalog.short_desc,
+        "ℹ️ Платформы с пометкой <b>⚠️ РФ</b> имеют региональные ограничения в российском App Store.",
+        hint="Выберите вашу платформу 👇",
+    )
+
+
+def download_platform_links_text(
+    client_key: str,
+    platform_key: str,
+    *,
+    ios_guide_url: str = "",
+) -> str:
+    """Экран проверенных ссылок скачивания для пары (клиент, платформа)."""
+    from config.client_downloads import get_platform_download
+
+    found = get_platform_download(client_key, platform_key)
+    if found is None:
+        return screen("📲 <b>Скачать приложение</b>", "Платформа не найдена.")
+
+    catalog, plat = found
+    option_lines: list[str] = []
+    for opt in plat.options:
+        line = f"• <b>{html.escape(opt.label)}</b>"
+        if opt.note:
+            line += f"\n   <i>{html.escape(opt.note)}</i>"
+        option_lines.append(line)
+
+    blocks: list[str] = []
+    if option_lines:
+        blocks.append("<b>Доступные варианты:</b>\n" + "\n".join(option_lines))
+
+    if plat.note:
+        note_lines = [html.escape(plat.note)]
+        if plat.ru_region_guide and ios_guide_url:
+            note_lines.append(
+                f'📘 <a href="{html.escape(ios_guide_url, quote=True)}">'
+                "Инструкция по смене региона App Store</a>"
+            )
+        blocks.append(quote_block(*note_lines))
+
+    blocks.append(
+        "🛡 <i>Все ссылки ведут только на официальные источники разработчика "
+        "(GitHub Releases, App Store, Google Play).</i>"
+    )
+
+    return screen(
+        f"{catalog.emoji} <b>{html.escape(plat.title)}</b>",
+        *blocks,
+        hint="Нажмите на нужную кнопку ниже для скачивания 👇",
+    )

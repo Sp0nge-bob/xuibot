@@ -51,6 +51,20 @@ def qr_and_sync_footer(inbound_count: int) -> str:
     ])
 
 
+from config.client_downloads import (
+    HAPP_ANDROID_APK_URL,
+    HAPP_IOS_APP_STORE_URL,
+    HAPP_MACOS_DMG_URL,
+    HAPP_SITE_URL,
+    HAPP_WINDOWS_X64_URL,
+    INCY_ANDROID_APK_URL,
+    INCY_ANDROID_PLAY_URL,
+    INCY_IOS_APP_STORE_URL,
+    INCY_LINUX_DEB_X64_URL,
+    INCY_MACOS_ARM64_URL,
+    INCY_SITE_URL,
+    INCY_WINDOWS_X64_URL,
+)
 from config.legal import DEFAULT_IOS_HAPP_BLOCKED_URL as IOS_REGION_GUIDE_URL
 
 
@@ -70,7 +84,7 @@ def happ_setup_body() -> str:
     if ios_url:
         ios_line = f'   • iOS (недоступен в РФ): <a href="{ios_url}">инструкция по смене региона App Store</a>\n'
     else:
-        ios_line = '   • iOS: <a href="https://apps.apple.com/app/happ-proxy-utility/id6504287215">App Store</a>\n'
+        ios_line = f'   • iOS: <a href="{HAPP_IOS_APP_STORE_URL}">App Store</a>\n'
     return "\n".join([
         "Для подключения через <b>Happ</b> выполните шаги ниже.\n"
         "На скриншотах отмечены нужные кнопки 👇",
@@ -79,10 +93,10 @@ def happ_setup_body() -> str:
         "или скопируйте ключ Happ через <b>«🔗 QR и инструкция»</b>",
         "",
         "2️⃣ Установите приложение <b>Happ</b>\n"
-        '   • Android: <a href="https://github.com/Happ-proxy/happ-android/releases/latest/download/Happ.apk">Скачать APK</a> (или на <a href="https://www.happ.su">happ.su</a>)\n'
+        f'   • Android: <a href="{HAPP_ANDROID_APK_URL}">Скачать APK</a> (или на <a href="{HAPP_SITE_URL}">happ.su</a>)\n'
         f"{ios_line}"
-        '   • Windows: <a href="https://github.com/Happ-proxy/happ-desktop/releases/latest/download/setup-Happ.x64.exe">Установщик Windows (.exe)</a>\n'
-        '   • macOS: <a href="https://github.com/Happ-proxy/happ-desktop/releases/latest/download/Happ.macOS.universal.dmg">Скачать .dmg</a>',
+        f'   • Windows: <a href="{HAPP_WINDOWS_X64_URL}">Установщик Windows (.exe)</a>\n'
+        f'   • macOS: <a href="{HAPP_MACOS_DMG_URL}">Скачать .dmg</a>',
         "",
         "3️⃣ Запустите Happ",
         "",
@@ -103,16 +117,16 @@ def incy_setup_body() -> str:
     if ios_url:
         ios_line = f'   • iOS (недоступен в РФ): <a href="{ios_url}">инструкция по смене региона App Store</a>'
     else:
-        ios_line = '   • iOS: <a href="https://apps.apple.com/app/incy/id6756943388">App Store</a>'
+        ios_line = f'   • iOS: <a href="{INCY_IOS_APP_STORE_URL}">App Store</a>'
     return "\n".join([
         "<b>INCY</b> — современный клиент для всех платформ (iOS, Android, Windows, Mac, Linux).\n",
         "1️⃣ <b>Установите приложение INCY:</b>",
         f"{ios_line}",
-        '   • Android: <a href="https://play.google.com/store/apps/details?id=llc.itdev.incy">Google Play</a> или <a href="https://github.com/INCY-DEV/incy-platforms/releases/download/latest/Incy.apk">прямой APK</a>',
-        '   • Windows: <a href="https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-setup.exe">Установщик Windows (.exe)</a>',
-        '   • macOS: <a href="https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-macos-arm64.dmg">Скачать .dmg</a>',
-        '   • Linux: <a href="https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.deb">Скачать .deb</a>',
-        '   • Все платформы: <a href="https://incy.cc">incy.cc</a>',
+        f'   • Android: <a href="{INCY_ANDROID_PLAY_URL}">Google Play</a> или <a href="{INCY_ANDROID_APK_URL}">прямой APK</a>',
+        f'   • Windows: <a href="{INCY_WINDOWS_X64_URL}">Установщик Windows (.exe)</a>',
+        f'   • macOS: <a href="{INCY_MACOS_ARM64_URL}">Скачать .dmg</a>',
+        f'   • Linux: <a href="{INCY_LINUX_DEB_X64_URL}">Скачать .deb</a>',
+        f'   • Все платформы: <a href="{INCY_SITE_URL}">incy.cc</a>',
         "",
         "2️⃣ <b>Добавьте подписку в 1 клик:</b>",
         "   Нажмите кнопку <b>«🛡 Добавить в INCY»</b> в карточке вашей подписки — "
