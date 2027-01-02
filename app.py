@@ -50,37 +50,61 @@ install_uvicorn_shutdown_hook()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     from services.crypto import validate_encryption_config
-
-    validate_encryption_config()
-    bind_event_loop(asyncio.get_running_loop())
-    await init_db()
-    logger.info("Database ready")
-    await ensure_primary_ready_at_startup()
-    logger.info("★ Primary ready — webhook server starting")
-    await start_fulfillment_workers()
-
-    bot_task = None
-    if settings.START_BOT_IN_WEBAPP:
-        logger.info("START_BOT_IN_WEBAPP=true — polling в этом процессе")
-        bot_task = asyncio.create_task(start_bot(), name="telegram_bot")
-        register_bot_task(bot_task)
-    else:
-        logger.info(
-            "Webhook-only mode — polling в отдельном процессе (python run_bot.py)"
-        )
-
-    yield
-
-    logger.info("Shutting down...")
-    await drain_fulfillment_queue()
-    await stop_fulfillment_workers()
-    if bot_task is not None:
-        await stop_bot()
-    await close_connection()
-    logger.info("Shutdown complete")
     from config.logging_setup import shutdown_session_logging
 
-    shutdown_session_logging(reason="webhook_shutdown")
+    db_initialized = False
+    workers_started = False
+    started_ok = False
+    bot_task = None
+
+    try:
+        validate_encryption_config()
+        bind_event_loop(asyncio.get_running_loop())
+        await init_db()
+        db_initialized = True
+        logger.info("Database ready")
+        await ensure_primary_ready_at_startup()
+        logger.info("★ Primary ready — webhook server starting")
+        await start_fulfillment_workers()
+        workers_started = True
+
+        if settings.START_BOT_IN_WEBAPP:
+            logger.info("START_BOT_IN_WEBAPP=true — polling в этом процессе")
+            bot_task = asyncio.create_task(start_bot(), name="telegram_bot")
+            register_bot_task(bot_task)
+        else:
+            logger.info(
+                "Webhook-only mode — polling в отдельном процессе (python run_bot.py)"
+            )
+
+        started_ok = True
+        yield
+    finally:
+        logger.info("Shutting down..." if started_ok else "Cleaning up after startup failure...")
+        if started_ok and workers_started:
+            try:
+                await drain_fulfillment_queue()
+            except Exception as e:
+                logger.warning("Error draining fulfillment queue during shutdown: {}", e)
+        if workers_started:
+            try:
+                await stop_fulfillment_workers()
+            except Exception as e:
+                logger.warning("Error stopping fulfillment workers during shutdown: {}", e)
+        if bot_task is not None:
+            try:
+                await stop_bot()
+            except Exception as e:
+                logger.warning("Error stopping bot during shutdown: {}", e)
+        if db_initialized:
+            try:
+                await close_connection()
+            except Exception as e:
+                logger.warning("Error closing DB connection during shutdown: {}", e)
+        logger.info("Shutdown complete")
+        shutdown_session_logging(
+            reason="webhook_shutdown" if started_ok else "webhook_startup_failed"
+        )
 
 
 app = FastAPI(title="VPN Platega Bot", lifespan=lifespan)

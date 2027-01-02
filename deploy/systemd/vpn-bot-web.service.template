@@ -1,6 +1,6 @@
 [Unit]
 Description=VPN Bot Webhook (Platega + fulfillment queue)
-After=network.target redis-server.service vpn-bot-telegram.service
+After=network.target redis-server.service nginx.service x-ui.service vpn-bot-telegram.service
 Wants=redis-server.service vpn-bot-telegram.service
 
 [Service]
@@ -17,6 +17,7 @@ ExecStartPre=/bin/sleep 8
 ExecStart=@APP_DIR@/.venv/bin/python @APP_DIR@/app.py
 Restart=always
 RestartSec=5
+TimeoutStopSec=5
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectControlGroups=true

@@ -1,4 +1,5 @@
 """Админка: управление нодами 3x-ui."""
+import html
 import re
 
 from aiogram import Router, F
@@ -159,6 +160,55 @@ def nodes_list_kb(nodes: list, *, sync_disabled: bool = False) -> "InlineKeyboar
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
+def _node_auth_summary(node: dict) -> str:
+    if (node.get("token") or "").strip():
+        return "API token"
+    if (node.get("username") or "").strip() or (node.get("password") or "").strip():
+        return "login + password"
+    return "не задано"
+
+
+def node_edit_menu_kb(node_id: int) -> "InlineKeyboardMarkup":
+    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(
+            text="🏷 Название",
+            callback_data=f"adm:node:edit_field:name:{node_id}",
+        )],
+        [InlineKeyboardButton(
+            text="🌐 Host / путь (URL)",
+            callback_data=f"adm:node:edit_field:host:{node_id}",
+        )],
+        [InlineKeyboardButton(
+            text="🔑 API (token / login+pass)",
+            callback_data=f"adm:node:edit_field:api:{node_id}",
+        )],
+        [InlineKeyboardButton(
+            text="✏️ Всё целиком",
+            callback_data=f"adm:node:edit_field:all:{node_id}",
+        )],
+        [InlineKeyboardButton(
+            text="« Назад к ноде",
+            callback_data=f"adm:node:{node_id}",
+        )],
+    ])
+
+
+def node_edit_menu_text(node: dict) -> str:
+    name = html.escape(str(node.get("name") or f"#{node.get('id')}"))
+    host = html.escape(_short_host(str(node.get("host") or ""), 64))
+    auth = _node_auth_summary(node)
+    return (
+        "✏️ <b>Редактирование ноды</b>\n"
+        "━━━━━━━━━━━━━━━━\n\n"
+        f"Название: <b>{name}</b>\n"
+        f"Host: <code>{host}</code>\n"
+        f"API: <b>{auth}</b>\n\n"
+        "Выберите, что хотите изменить:"
+    )
+
+
 def node_wizard_cancel_kb() -> "InlineKeyboardMarkup":
     from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
@@ -302,15 +352,25 @@ async def _save_node_from_draft(
 
     if edit_id:
         node_before = await nodes_db.get_node(edit_id)
-        await nodes_db.update_node(
-            edit_id,
+        update_kwargs = dict(
             name=draft.get("name"),
             host=draft.get("host"),
             username=draft.get("username", ""),
             password=draft.get("password", ""),
             token=draft.get("token", ""),
-            inbound_ids=inbound_ids if (node_before or {}).get("is_primary") else [],
         )
+        if not (node_before or {}).get("is_primary"):
+            update_kwargs["inbound_ids"] = []
+        elif inbound_ids:
+            update_kwargs["inbound_ids"] = inbound_ids
+        try:
+            await nodes_db.update_node(edit_id, **update_kwargs)
+        except ValueError as e:
+            await message.answer(
+                f"❌ {html.escape(str(e))}",
+                reply_markup=node_wizard_cancel_kb(),
+            )
+            return
         if (node_before or {}).get("is_primary") and inbound_ids:
             await set_subscription_inbound_ids(inbound_ids)
         old_host = normalize_xui_host((node_before or {}).get("host") or "")
@@ -513,7 +573,7 @@ async def cb_node_add(cb: CallbackQuery, state: FSMContext):
     if not is_admin(cb.from_user.id):
         return
     await state.set_state(AdminStates.waiting_node_name)
-    await state.update_data(node_edit_id=None)
+    await state.update_data(node_edit_id=None, node_edit_field=None, node_draft={})
     await safe_cb_answer(cb)
     await send_or_edit(
         cb,
@@ -525,7 +585,7 @@ async def cb_node_add(cb: CallbackQuery, state: FSMContext):
     )
 
 
-@router.callback_query(F.data.startswith("adm:node:edit:"))
+@router.callback_query(F.data.regexp(r"^adm:node:edit:\d+$"))
 async def cb_node_edit(cb: CallbackQuery, state: FSMContext):
     if not is_admin(cb.from_user.id):
         return
@@ -534,14 +594,62 @@ async def cb_node_edit(cb: CallbackQuery, state: FSMContext):
     if not node:
         await safe_cb_answer(cb, "Не найдена", show_alert=True)
         return
-    await state.set_state(AdminStates.waiting_node_name)
-    await state.update_data(node_edit_id=node_id, node_draft=dict(node))
+    await state.clear()
     await safe_cb_answer(cb)
-    await send_or_edit(
-        cb,
-        f"✏️ Редактирование <b>{node['name']}</b>\n\nНовое название:",
-        node_wizard_cancel_kb(),
+    await send_or_edit(cb, node_edit_menu_text(node), node_edit_menu_kb(node_id))
+
+
+@router.callback_query(F.data.regexp(r"^adm:node:edit_field:(name|host|api|all):\d+$"))
+async def cb_node_edit_field(cb: CallbackQuery, state: FSMContext):
+    if not is_admin(cb.from_user.id):
+        return
+    parts = cb.data.split(":")
+    field = parts[3]
+    node_id = int(parts[4])
+    node = await nodes_db.get_node(node_id)
+    if not node:
+        await safe_cb_answer(cb, "Не найдена", show_alert=True)
+        return
+    await state.update_data(
+        node_edit_id=node_id,
+        node_edit_field=field,
+        node_draft=dict(node),
     )
+    await safe_cb_answer(cb)
+    safe_name = html.escape(str(node.get("name") or f"#{node_id}"))
+    if field == "name":
+        await state.set_state(AdminStates.waiting_node_name)
+        await send_or_edit(
+            cb,
+            f"🏷 <b>Название ноды</b>\n\nСейчас: <b>{safe_name}</b>\n\nВведите новое название:",
+            node_wizard_cancel_kb(),
+        )
+    elif field == "host":
+        await state.set_state(AdminStates.waiting_node_host)
+        safe_host = html.escape(str(node.get("host") or ""))
+        await send_or_edit(
+            cb,
+            f"🌐 <b>Host / путь (URL)</b>\n\n"
+            f"Сейчас: <code>{safe_host}</code>\n\n"
+            "Введите новый полный URL (без /panel):",
+            node_wizard_cancel_kb(),
+        )
+    elif field == "api":
+        await state.set_state(AdminStates.waiting_node_token)
+        await send_or_edit(
+            cb,
+            f"🔑 <b>API-доступ для {safe_name}</b>\n\n"
+            f"Сейчас: <b>{_node_auth_summary(node)}</b>\n\n"
+            "API token (или <code>-</code> для login/password):",
+            node_wizard_cancel_kb(),
+        )
+    else:
+        await state.set_state(AdminStates.waiting_node_name)
+        await send_or_edit(
+            cb,
+            f"✏️ Редактирование <b>{safe_name}</b>\n\nНовое название:",
+            node_wizard_cancel_kb(),
+        )
 
 
 @router.message(AdminStates.waiting_node_name)
@@ -553,12 +661,23 @@ async def msg_node_name(message: Message, state: FSMContext):
         await message.answer("Введите название.", reply_markup=node_wizard_cancel_kb())
         return
     data = await state.get_data()
+    edit_id = data.get("node_edit_id")
+    edit_field = data.get("node_edit_field")
+    if edit_id and edit_field == "name":
+        await nodes_db.update_node(edit_id, name=name)
+        await state.clear()
+        node = await nodes_db.get_node(edit_id)
+        await message.answer(
+            f"✅ Название обновлено: <b>{html.escape(str(node['name']))}</b>",
+            reply_markup=node_detail_kb(node),
+        )
+        return
     draft = data.get("node_draft") or {}
     draft["name"] = name
     await state.update_data(node_draft=draft)
     await state.set_state(AdminStates.waiting_node_host)
     await message.answer(
-        f"Host панели 3x-ui для <b>{name}</b>:\n(HTTPS URL без /panel)",
+        f"Host панели 3x-ui для <b>{html.escape(name)}</b>:\n(HTTPS URL без /panel)",
         reply_markup=node_wizard_cancel_kb(),
     )
 
@@ -574,7 +693,34 @@ async def msg_node_host(message: Message, state: FSMContext):
             reply_markup=node_wizard_cancel_kb(),
         )
         return
-    draft = (await state.get_data()).get("node_draft") or {}
+    data = await state.get_data()
+    edit_id = data.get("node_edit_id")
+    edit_field = data.get("node_edit_field")
+    if edit_id and edit_field == "host":
+        node_before = await nodes_db.get_node(edit_id)
+        try:
+            await nodes_db.update_node(edit_id, host=host)
+        except ValueError as e:
+            await message.answer(
+                f"❌ {html.escape(str(e))}",
+                reply_markup=node_wizard_cancel_kb(),
+            )
+            return
+        old_host = normalize_xui_host((node_before or {}).get("host") or "")
+        new_host = normalize_xui_host(host)
+        if old_host and old_host != new_host:
+            from services.panel_cache import drop_panel_cache_for_host
+
+            drop_panel_cache_for_host(old_host)
+        invalidate_api_cache(edit_id)
+        await state.clear()
+        node = await nodes_db.get_node(edit_id)
+        await message.answer(
+            f"✅ Host / путь обновлён:\n<code>{html.escape(_short_host(str(node['host']), 64))}</code>",
+            reply_markup=node_detail_kb(node),
+        )
+        return
+    draft = data.get("node_draft") or {}
     draft["host"] = host
     await state.update_data(node_draft=draft)
     await state.set_state(AdminStates.waiting_node_token)
@@ -590,12 +736,25 @@ async def msg_node_token(message: Message, state: FSMContext):
     if not is_admin(message.from_user.id):
         return
     raw = (message.text or "").strip()
-    draft = (await state.get_data()).get("node_draft") or {}
+    data = await state.get_data()
+    draft = data.get("node_draft") or {}
     if raw == "-":
         draft["token"] = ""
         await state.update_data(node_draft=draft)
         await state.set_state(AdminStates.waiting_node_login)
         await message.answer("Username панели:", reply_markup=node_wizard_cancel_kb())
+        return
+    edit_id = data.get("node_edit_id")
+    edit_field = data.get("node_edit_field")
+    if edit_id and edit_field == "api":
+        await nodes_db.update_node(edit_id, token=raw, username="", password="")
+        invalidate_api_cache(edit_id)
+        await state.clear()
+        node = await nodes_db.get_node(edit_id)
+        await message.answer(
+            "✅ API-доступ обновлён (token).",
+            reply_markup=node_detail_kb(node),
+        )
         return
     draft["token"] = raw
     draft["username"] = ""
@@ -619,8 +778,26 @@ async def msg_node_login(message: Message, state: FSMContext):
 async def msg_node_password(message: Message, state: FSMContext):
     if not is_admin(message.from_user.id):
         return
-    draft = (await state.get_data()).get("node_draft") or {}
+    data = await state.get_data()
+    draft = data.get("node_draft") or {}
     draft["password"] = message.text or ""
+    edit_id = data.get("node_edit_id")
+    edit_field = data.get("node_edit_field")
+    if edit_id and edit_field == "api":
+        await nodes_db.update_node(
+            edit_id,
+            username=draft.get("username", ""),
+            password=draft["password"],
+            token="",
+        )
+        invalidate_api_cache(edit_id)
+        await state.clear()
+        node = await nodes_db.get_node(edit_id)
+        await message.answer(
+            "✅ API-доступ обновлён (login + password).",
+            reply_markup=node_detail_kb(node),
+        )
+        return
     await state.update_data(node_draft=draft)
     await _proceed_after_node_auth(message, state)
 

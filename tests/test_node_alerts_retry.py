@@ -11,9 +11,12 @@ import db.database as db_mod
 import db.xui_nodes as nodes_db
 from config.settings import settings
 from services.node_alerts import (
+    NODE_DOWN_ALERT_THRESHOLD,
     node_down_alert_kb,
     node_up_alert_kb,
     process_health_transitions,
+    reset_alert_state,
+    set_node_last_healthy,
 )
 
 
@@ -22,6 +25,7 @@ async def _setup_isolated_bot_db(monkeypatch):
     tmp_dir = Path(__file__).resolve().parent.parent / ".test_tmp"
     tmp_dir.mkdir(exist_ok=True)
     db_file = tmp_dir / f"node_alert_test_{uuid.uuid4().hex}.db"
+    reset_alert_state()
     await db_conn.close_connection()
     monkeypatch.setattr(db_conn, "DB_PATH", str(db_file))
     monkeypatch.setattr(db_mod, "DB_PATH", str(db_file))
@@ -35,6 +39,7 @@ async def _setup_isolated_bot_db(monkeypatch):
     try:
         yield
     finally:
+        reset_alert_state()
         await db_conn.close_connection()
         for suffix in ("", "-wal", "-shm"):
             Path(f"{db_file}{suffix}").unlink(missing_ok=True)
@@ -57,7 +62,7 @@ def test_node_alert_keyboards():
 
 @pytest.mark.asyncio
 async def test_process_health_transitions_attaches_keyboard(monkeypatch):
-    """Проверяет, что при переходе в down алерт админу отправляется с кнопкой восстановления."""
+    """Down-алерт отправляется только после 3 неудачных проверок подряд и содержит кнопку восстановления."""
     sent_messages = []
 
     async def mock_send_message(chat_id, text, **kwargs):
@@ -75,25 +80,122 @@ async def test_process_health_transitions_attaches_keyboard(monkeypatch):
         is_enabled=True,
     )
 
-    # Первый вызов — baseline (healthy)
-    await process_health_transitions([{"node_id": node_id, "ok": True}])
-    assert len(sent_messages) == 0
-
-    # Второй вызов — переход в down
-    await process_health_transitions([{
+    fail_payload = [{
         "node_id": node_id,
         "ok": False,
         "error": "RuntimeError: inbounds/list и clients/list недоступны",
-    }])
+    }]
 
+    # Baseline (healthy)
+    res = await process_health_transitions([{"node_id": node_id, "ok": True}])
+    assert res == {"down": 0, "up": 0, "seeded": 1}
+    assert len(sent_messages) == 0
+
+    # 1-я и 2-я неудачи — алерта ещё нет
+    for _ in range(NODE_DOWN_ALERT_THRESHOLD - 1):
+        res = await process_health_transitions(fail_payload)
+        assert res["down"] == 0
+        assert len(sent_messages) == 0
+
+    # 3-я неудача подряд — отправляется down-алерт
+    res = await process_health_transitions(fail_payload)
+    assert res["down"] == 1
     assert len(sent_messages) == 1
     alert = sent_messages[0]
     assert "Нода недоступна" in alert["text"]
     assert "DE" in alert["text"]
+    assert f"<b>{NODE_DOWN_ALERT_THRESHOLD}</b>" in alert["text"]
     kb = alert["kwargs"].get("reply_markup")
     assert kb is not None
     callbacks = [btn.callback_data for row in kb.inline_keyboard for btn in row]
     assert f"adm:node:retry_alert:{node_id}" in callbacks
+
+    # 4-я неудача подряд — повторного алерта нет
+    res = await process_health_transitions(fail_payload)
+    assert res["down"] == 0
+    assert len(sent_messages) == 1
+
+
+@pytest.mark.asyncio
+async def test_no_recovery_alert_before_threshold_and_recovery_after(monkeypatch):
+    """Recovery-алерт приходит только если ранее был отправлен down-алерт."""
+    sent_messages = []
+
+    async def mock_send_message(chat_id, text, **kwargs):
+        sent_messages.append({"chat_id": chat_id, "text": text, "kwargs": kwargs})
+
+    monkeypatch.setattr("bot.sender.send_message", mock_send_message)
+    monkeypatch.setattr(settings, "BOT_ADMINS", [111222])
+
+    node_id = await nodes_db.create_node(
+        name="PL",
+        host="https://mirror4.example.com",
+        username="u",
+        password="p",
+        is_primary=False,
+        is_enabled=True,
+    )
+
+    ok_payload = [{"node_id": node_id, "ok": True}]
+    fail_payload = [{"node_id": node_id, "ok": False, "error": "timeout 15s"}]
+
+    # Baseline ok
+    await process_health_transitions(ok_payload)
+    # 2 неудачи и восстановление — ни одного алерта
+    await process_health_transitions(fail_payload)
+    await process_health_transitions(fail_payload)
+    res = await process_health_transitions(ok_payload)
+    assert res["up"] == 0
+    assert len(sent_messages) == 0
+
+    # Снова 3 неудачи подряд -> down-алерт, потом восстановление -> recovery-алерт
+    await process_health_transitions(fail_payload)
+    await process_health_transitions(fail_payload)
+    await process_health_transitions(fail_payload)
+    assert len(sent_messages) == 1
+    assert "Нода недоступна" in sent_messages[0]["text"]
+
+    res = await process_health_transitions(ok_payload)
+    assert res["up"] == 1
+    assert len(sent_messages) == 2
+    assert "снова доступна" in sent_messages[1]["text"]
+
+
+@pytest.mark.asyncio
+async def test_set_node_last_healthy_resets_failure_counter(monkeypatch):
+    """Ручной сброс статуса в healthy обнуляет счётчик подряд идущих неудач."""
+    sent_messages = []
+
+    async def mock_send_message(chat_id, text, **kwargs):
+        sent_messages.append({"chat_id": chat_id, "text": text, "kwargs": kwargs})
+
+    monkeypatch.setattr("bot.sender.send_message", mock_send_message)
+    monkeypatch.setattr(settings, "BOT_ADMINS", [111222])
+
+    node_id = await nodes_db.create_node(
+        name="NL",
+        host="https://nl.example.com",
+        username="u",
+        password="p",
+        is_primary=False,
+        is_enabled=True,
+    )
+
+    fail_payload = [{"node_id": node_id, "ok": False, "error": "timeout"}]
+    await process_health_transitions([{"node_id": node_id, "ok": True}])
+    await process_health_transitions(fail_payload)
+    await process_health_transitions(fail_payload)
+
+    # Ручная проверка подтвердила восстановление
+    set_node_last_healthy(node_id, True)
+
+    # Следующая одиночная неудача не должна сразу триггерить алерт
+    await process_health_transitions(fail_payload)
+    assert len(sent_messages) == 0
+    await process_health_transitions(fail_payload)
+    assert len(sent_messages) == 0
+    await process_health_transitions(fail_payload)
+    assert len(sent_messages) == 1
 
 
 @pytest.mark.asyncio
